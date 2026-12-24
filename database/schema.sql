@@ -1,15 +1,27 @@
+-- ==========================================
+-- CAMPUSHUB DATABASE
+-- ==========================================
+
 CREATE DATABASE IF NOT EXISTS campushub
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 
 USE campushub;
 
-USE campushub;
+
+-- ==========================================
+-- 1. DEPARTMENTS TABLE
+-- ==========================================
 
 CREATE TABLE Departments (
     department_id INT AUTO_INCREMENT PRIMARY KEY,
     department_name VARCHAR(100) NOT NULL UNIQUE
-);
+) ENGINE=InnoDB;
+
+
+-- ==========================================
+-- 2. USERS TABLE
+-- ==========================================
 
 CREATE TABLE Users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -31,17 +43,17 @@ CREATE TABLE Users (
         'Available',
         'Busy',
         'Unavailable'
-    ) DEFAULT 'Available',
+    ) NOT NULL DEFAULT 'Available',
 
     role ENUM(
         'Student',
         'Admin'
-    ) DEFAULT 'Student',
+    ) NOT NULL DEFAULT 'Student',
 
     account_status ENUM(
         'Active',
         'Inactive'
-    ) DEFAULT 'Active',
+    ) NOT NULL DEFAULT 'Active',
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
@@ -57,43 +69,19 @@ CREATE TABLE Users (
 ) ENGINE=InnoDB;
 
 
+-- ==========================================
+-- 3. SKILLS TABLE
+-- ==========================================
+
 CREATE TABLE Skills (
     skill_id INT AUTO_INCREMENT PRIMARY KEY,
     skill_name VARCHAR(150) NOT NULL UNIQUE
 ) ENGINE=InnoDB;
 
 
-CREATE TABLE Student_Skills (
-    student_skill_id INT AUTO_INCREMENT PRIMARY KEY,
-
-    user_id INT NOT NULL,
-    skill_id INT NOT NULL,
-
-    skill_type ENUM(
-        'Can Teach',
-        'Want to Learn'
-    ) NOT NULL,
-
-    proficiency ENUM(
-        'Beginner',
-        'Intermediate',
-        'Advanced'
-    ) NOT NULL,
-
-    CONSTRAINT fk_student_skills_user
-        FOREIGN KEY (user_id)
-        REFERENCES Users(user_id)
-        ON DELETE CASCADE,
-
-    CONSTRAINT fk_student_skills_skill
-        FOREIGN KEY (skill_id)
-        REFERENCES Skills(skill_id)
-        ON DELETE RESTRICT,
-
-    CONSTRAINT uq_student_skill
-        UNIQUE (user_id, skill_id, skill_type)
-) ENGINE=InnoDB;
-
+-- ==========================================
+-- 4. STUDENT_SKILLS TABLE
+-- ==========================================
 
 CREATE TABLE Student_Skills (
     student_skill_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -126,6 +114,10 @@ CREATE TABLE Student_Skills (
         UNIQUE (user_id, skill_id, skill_type)
 ) ENGINE=InnoDB;
 
+
+-- ==========================================
+-- 5. CONNECTION_REQUESTS TABLE
+-- ==========================================
 
 CREATE TABLE Connection_Requests (
     request_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -162,6 +154,10 @@ CREATE TABLE Connection_Requests (
 ) ENGINE=InnoDB;
 
 
+-- ==========================================
+-- 6. MESSAGES TABLE
+-- ==========================================
+
 CREATE TABLE Messages (
     message_id INT AUTO_INCREMENT PRIMARY KEY,
 
@@ -188,6 +184,10 @@ CREATE TABLE Messages (
         CHECK (sender_id <> receiver_id)
 ) ENGINE=InnoDB;
 
+
+-- ==========================================
+-- 7. NOTIFICATIONS TABLE
+-- ==========================================
 
 CREATE TABLE Notifications (
     notification_id INT AUTO_INCREMENT PRIMARY KEY,

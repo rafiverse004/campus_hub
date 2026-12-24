@@ -1,6 +1,10 @@
 USE campushub;
 
-INSERT INTO Departments (department_name) VALUES
+-- ==========================================
+-- 1. INSERT DEPARTMENTS
+-- ==========================================
+
+INSERT IGNORE INTO Departments (department_name) VALUES
 ('CSE'),
 ('EEE'),
 ('BBA'),
@@ -9,11 +13,20 @@ INSERT INTO Departments (department_name) VALUES
 ('Civil'),
 ('Pharmacy');
 
-SELECT * FROM Departments;
 
+-- ==========================================
+-- 2. VERIFY DEPARTMENTS AND SKILLS
+-- ==========================================
+
+SELECT * FROM Departments;
 SELECT * FROM Skills;
 
-INSERT INTO Users (
+
+-- ==========================================
+-- 3. INSERT SAMPLE STUDENTS
+-- ==========================================
+
+INSERT IGNORE INTO Users (
     student_id,
     full_name,
     email,
@@ -50,89 +63,225 @@ INSERT INTO Users (
  (SELECT department_id FROM Departments WHERE department_name = 'Pharmacy'), 8,
  'Interested in research and healthcare.');
 
- SELECT
-    Users.user_id,
-    Users.student_id,
-    Users.full_name,
-    Users.email,
-    Departments.department_name,
-    Users.semester
-FROM Users
-JOIN Departments
-    ON Users.department_id = Departments.department_id;
+
+-- ==========================================
+-- 4. VERIFY STUDENTS
+-- ==========================================
+
+SELECT
+    u.user_id,
+    u.student_id,
+    u.full_name,
+    u.email,
+    d.department_name,
+    u.semester
+FROM Users u
+JOIN Departments d
+    ON u.department_id = d.department_id;
 
 
-INSERT INTO Student_Skills (
+-- ==========================================
+-- 5. INSERT STUDENT SKILLS
+-- ==========================================
+
+INSERT IGNORE INTO Student_Skills (
     user_id,
     skill_id,
     skill_type,
     proficiency
-) VALUES
--- Rahim
-(1, 6, 'Can Teach', 'Intermediate'),
-(1, 4, 'Want to Learn', 'Beginner'),
+)
+SELECT
+    u.user_id,
+    s.skill_id,
+    v.skill_type,
+    v.proficiency
+FROM (
+    SELECT '202400001' AS student_id, 'AI & Machine Learning' AS skill_name,
+           'Can Teach' AS skill_type, 'Intermediate' AS proficiency
+    UNION ALL
+    SELECT '202400001', 'Programming & Competitive Programming',
+           'Want to Learn', 'Beginner'
+    UNION ALL
+    SELECT '202400002', 'Programming & Competitive Programming',
+           'Can Teach', 'Advanced'
+    UNION ALL
+    SELECT '202400002', 'AI & Machine Learning',
+           'Want to Learn', 'Beginner'
+    UNION ALL
+    SELECT '202400003', 'Productivity & Office Tools',
+           'Can Teach', 'Intermediate'
+    UNION ALL
+    SELECT '202400003', 'Graphic Design & UI/UX',
+           'Want to Learn', 'Beginner'
+    UNION ALL
+    SELECT '202400004', 'Literature Review & Research',
+           'Can Teach', 'Advanced'
+    UNION ALL
+    SELECT '202400004', 'Academic Writing & Paper Writing',
+           'Can Teach', 'Intermediate'
+    UNION ALL
+    SELECT '202400005', 'Academic Writing & Paper Writing',
+           'Can Teach', 'Beginner'
+    UNION ALL
+    SELECT '202400005', 'Presentation & Public Speaking',
+           'Want to Learn', 'Intermediate'
+    UNION ALL
+    SELECT '202400006', 'Data Analysis & Statistics',
+           'Can Teach', 'Intermediate'
+    UNION ALL
+    SELECT '202400006', 'Web Development',
+           'Want to Learn', 'Beginner'
+    UNION ALL
+    SELECT '202400007', 'Data Analysis & Statistics',
+           'Can Teach', 'Advanced'
+    UNION ALL
+    SELECT '202400007', 'Literature Review & Research',
+           'Want to Learn', 'Intermediate'
+) AS v
+JOIN Users u ON u.student_id = v.student_id
+JOIN Skills s ON s.skill_name = v.skill_name
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM Student_Skills ss
+    WHERE ss.user_id = u.user_id
+      AND ss.skill_id = s.skill_id
+      AND ss.skill_type = v.skill_type
+);
 
--- Nusrat
-(2, 4, 'Can Teach', 'Advanced'),
-(2, 6, 'Want to Learn', 'Beginner'),
 
--- Tanvir
-(3, 10, 'Can Teach', 'Intermediate'),
-(3, 7, 'Want to Learn', 'Beginner'),
-
--- Sadia
-(4, 1, 'Can Teach', 'Advanced'),
-(4, 2, 'Can Teach', 'Intermediate'),
-
--- Fahim
-(5, 2, 'Can Teach', 'Beginner'),
-(5, 8, 'Want to Learn', 'Intermediate'),
-
--- Mim
-(6, 3, 'Can Teach', 'Intermediate'),
-(6, 5, 'Want to Learn', 'Beginner'),
-
--- Sakib
-(7, 3, 'Can Teach', 'Advanced'),
-(7, 1, 'Want to Learn', 'Intermediate');
-
+-- ==========================================
+-- 6. VERIFY STUDENT SKILLS
+-- ==========================================
 
 SELECT
-    Users.full_name,
-    Skills.skill_name,
-    Student_Skills.skill_type,
-    Student_Skills.proficiency
-FROM Student_Skills
-JOIN Users
-    ON Student_Skills.user_id = Users.user_id
-JOIN Skills
-    ON Student_Skills.skill_id = Skills.skill_id
-ORDER BY Users.user_id;
+    u.full_name,
+    s.skill_name,
+    ss.skill_type,
+    ss.proficiency
+FROM Student_Skills ss
+JOIN Users u ON ss.user_id = u.user_id
+JOIN Skills s ON ss.skill_id = s.skill_id
+ORDER BY u.user_id;
+
+
+-- ==========================================
+-- 7. INSERT CONNECTION REQUESTS
+-- ==========================================
 
 INSERT INTO Connection_Requests (
     sender_id,
     receiver_id,
     note,
     status
-) VALUES
-(1, 2, 'Hi! I would like to learn more about robotics.', 'Pending'),
-(2, 3, 'Would you like to connect and exchange skills?', 'Accepted'),
-(4, 5, 'I am interested in connecting with you.', 'Rejected'),
-(6, 7, 'I would love to exchange knowledge.', 'Accepted');
+)
+SELECT
+    sender.user_id,
+    receiver.user_id,
+    v.note,
+    v.status
+FROM (
+    SELECT '202400001' AS sender_id, '202400002' AS receiver_id,
+           'Hi! I would like to learn more about robotics.' AS note,
+           'Pending' AS status
+    UNION ALL
+    SELECT '202400002', '202400003',
+           'Would you like to connect and exchange skills?', 'Accepted'
+    UNION ALL
+    SELECT '202400004', '202400005',
+           'I am interested in connecting with you.', 'Rejected'
+    UNION ALL
+    SELECT '202400006', '202400007',
+           'I would love to exchange knowledge.', 'Accepted'
+) AS v
+JOIN Users sender ON sender.student_id = v.sender_id
+JOIN Users receiver ON receiver.student_id = v.receiver_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM Connection_Requests cr
+    WHERE cr.sender_id = sender.user_id
+      AND cr.receiver_id = receiver.user_id
+      AND cr.status = v.status
+);
 
+
+-- ==========================================
+-- 8. INSERT SAMPLE MESSAGES
+-- ==========================================
+
+INSERT INTO Messages (
+    sender_id,
+    receiver_id,
+    message_text
+)
+SELECT
+    sender.user_id,
+    receiver.user_id,
+    v.message_text
+FROM (
+    SELECT '202400002' AS sender_id, '202400003' AS receiver_id,
+           'Hi Tanvir! I would love to exchange knowledge.' AS message_text
+    UNION ALL
+    SELECT '202400003', '202400002',
+           'Sure! I would be happy to help.'
+    UNION ALL
+    SELECT '202400006', '202400007',
+           'Hello! Are you interested in discussing research?'
+    UNION ALL
+    SELECT '202400007', '202400006',
+           'Yes! Let us discuss it.'
+) AS v
+JOIN Users sender ON sender.student_id = v.sender_id
+JOIN Users receiver ON receiver.student_id = v.receiver_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM Messages m
+    WHERE m.sender_id = sender.user_id
+      AND m.receiver_id = receiver.user_id
+      AND m.message_text = v.message_text
+);
+
+
+-- ==========================================
+-- 9. INSERT NOTIFICATIONS
+-- ==========================================
 
 INSERT INTO Notifications (
     user_id,
     notification_type,
     message
-) VALUES
-(2, 'Connection Request', 'Rahim Ahmed sent you a connection request.'),
-(3, 'Accepted Request', 'Your connection request was accepted.'),
-(6, 'New Message', 'You received a new message from Sakib Hossain.'),
-(7, 'New Message', 'You received a new message from Mim Akter.');
+)
+SELECT
+    u.user_id,
+    v.notification_type,
+    v.message
+FROM (
+    SELECT '202400002' AS student_id,
+           'Connection Request' AS notification_type,
+           'Rahim Ahmed sent you a connection request.' AS message
+    UNION ALL
+    SELECT '202400003', 'Accepted Request',
+           'Your connection request was accepted.'
+    UNION ALL
+    SELECT '202400006', 'New Message',
+           'You received a new message from Sakib Hossain.'
+    UNION ALL
+    SELECT '202400007', 'New Message',
+           'You received a new message from Mim Akter.'
+) AS v
+JOIN Users u ON u.student_id = v.student_id
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM Notifications n
+    WHERE n.user_id = u.user_id
+      AND n.notification_type = v.notification_type
+      AND n.message = v.message
+);
 
 
--- Check connection requests
+-- ==========================================
+-- 10. VERIFY CONNECTION REQUESTS
+-- ==========================================
+
 SELECT
     sender.full_name AS sender,
     receiver.full_name AS receiver,
@@ -143,7 +292,10 @@ JOIN Users sender ON cr.sender_id = sender.user_id
 JOIN Users receiver ON cr.receiver_id = receiver.user_id;
 
 
--- Check messages
+-- ==========================================
+-- 11. VERIFY MESSAGES
+-- ==========================================
+
 SELECT
     sender.full_name AS sender,
     receiver.full_name AS receiver,
@@ -154,13 +306,14 @@ JOIN Users sender ON m.sender_id = sender.user_id
 JOIN Users receiver ON m.receiver_id = receiver.user_id;
 
 
--- Check notifications
+-- ==========================================
+-- 12. VERIFY NOTIFICATIONS
+-- ==========================================
+
 SELECT
-    Users.full_name,
-    Notifications.notification_type,
-    Notifications.message,
-    Notifications.is_read
-FROM Notifications
-JOIN Users ON Notifications.user_id = Users.user_id;
-
-
+    u.full_name,
+    n.notification_type,
+    n.message,
+    n.is_read
+FROM Notifications n
+JOIN Users u ON n.user_id = u.user_id;
