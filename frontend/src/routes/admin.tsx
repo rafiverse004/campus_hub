@@ -1,13 +1,15 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpen, Flag, GraduationCap, LogOut, Plus, Search, Trash2, UserCheck, Users, type LucideIcon } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { BookOpen, GraduationCap, LogOut, Plus, Search, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { AuthShell } from "@/components/campus/AuthShell";
 import { ConfirmDialog } from "@/components/campus/ConfirmDialog";
 import { Logo } from "@/components/campus/Logo";
 import { Panel } from "@/components/campus/PageHeader";
 import { StudentAvatar } from "@/components/campus/StudentAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -17,18 +19,126 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { adminReports, adminStudents, platformStats, type AccountStatus } from "@/data/admin";
-import { SKILLS } from "@/data/constants";
-import { students } from "@/data/students";
+import { apiRequest } from "@/lib/api";
 import { pageHead } from "@/lib/seo";
 import { cn } from "@/lib/utils";
+import { useAppStore } from "@/store/app-store";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
-    meta: [...pageHead("Admin Dashboard", "CampusHub admin: student accounts, predefined skills and reported profiles.").meta, { name: "robots", content: "noindex" }],
+    meta: [...pageHead("Admin Dashboard", "CampusHub admin: student accounts and predefined skills.").meta, { name: "robots", content: "noindex" }],
   }),
-  component: AdminPage,
+  component: AdminRoute,
 });
+
+type AccountStatus = "Active" | "Inactive";
+
+interface Account {
+  user_id: number;
+  student_id: string;
+  full_name: string;
+  email: string;
+  department_name: string;
+  semester: number;
+  account_status: AccountStatus;
+  created_at: string;
+}
+
+interface Skill {
+  skill_id: number;
+  skill_name: string;
+  total_students: number;
+}
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
+}
+
+// "2026-12-25 05:47:42" -> "25 Dec 2026"
+function joinedDate(value: string) {
+  return new Date(value.replace(" ", "T")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// Only a signed-in admin sees the dashboard. The API checks the role again on every request.
+function AdminRoute() {
+  const { session, role, refreshSession } = useAppStore();
+  const navigate = useNavigate();
+  const isStudent = session === "authed" && role === "Student";
+
+  useEffect(() => {
+    if (isStudent) void navigate({ to: "/dashboard", replace: true });
+  }, [isStudent, navigate]);
+
+  if (session === "guest") return <AdminSignIn />;
+  if (session === "authed" && role === "Admin") return <AdminPage />;
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface px-4 text-center">
+      <p className="text-sm text-muted-foreground">
+        {session === "error" ? "Cannot reach the server. Check that Apache and MySQL are running." : "Loading..."}
+      </p>
+      {session === "error" ? (
+        <Button size="sm" onClick={() => void refreshSession()}>
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function AdminSignIn() {
+  const { refreshSession, signOut } = useAppStore();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const login = await apiRequest<{ user: { role: "Student" | "Admin" } }>("auth/login.php", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      if (login.user.role !== "Admin") {
+        await signOut();
+        throw new Error("This account is not an admin. Use the student sign in.");
+      }
+      if (!(await refreshSession())) {
+        throw new Error("Signed in, but the session was not kept. Open the site at http://localhost:8080.");
+      }
+    } catch (error) {
+      toast.error(errorText(error, "Sign in failed."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthShell
+      title="Admin sign in"
+      subtitle="Sign in with an administrator account."
+      footer={
+        <Link to="/login" className="font-medium text-primary hover:underline">
+          Student sign in
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <Label htmlFor="admin-email">Email</Label>
+          <Input id="admin-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5" />
+        </div>
+        <div>
+          <Label htmlFor="admin-password">Password</Label>
+          <Input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5" />
+        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          {busy ? "Signing in..." : "Sign in"}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}
 
 function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   return (
@@ -63,54 +173,81 @@ function NoRows({ colSpan, text }: { colSpan: number; text: string }) {
 }
 
 function AdminPage() {
-  // Backend hand-off: these three lists map to GET /api/admin/students, /skills and /reports.
-  const [accounts, setAccounts] = useState(adminStudents);
-  const [skills, setSkills] = useState<string[]>([...SKILLS]);
-  const [reports, setReports] = useState(adminReports);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [loading, setLoading] = useState(true);
   const [accountQuery, setAccountQuery] = useState("");
   const [skillQuery, setSkillQuery] = useState("");
-  const [reportQuery, setReportQuery] = useState("");
   const [newSkill, setNewSkill] = useState("");
+  const { signOut } = useAppStore();
+  const navigate = useNavigate();
 
-  const activeInList = accounts.filter((a) => a.status === "Active").length;
-  const removedCount = adminStudents.length - accounts.length;
-  const suspendedCount = accounts.length - activeInList;
+  const load = useCallback(async () => {
+    try {
+      const [studentData, skillData] = await Promise.all([
+        apiRequest<{ data: Account[] }>("admin/index.php?type=students"),
+        apiRequest<{ data: Skill[] }>("admin/index.php?type=skills"),
+      ]);
+      setAccounts(studentData.data);
+      setSkills(skillData.data);
+      setLoading(false);
+    } catch (error) {
+      toast.error(errorText(error, "Could not load the admin data."));
+    }
+  }, []);
 
-  const stats: { label: string; value: string; icon: LucideIcon }[] = [
-    { label: "Total Registered Students", value: (platformStats.registeredStudents - removedCount).toLocaleString("en-US"), icon: Users },
-    { label: "Active Students", value: (platformStats.activeStudents - removedCount - suspendedCount + 1).toLocaleString("en-US"), icon: UserCheck },
-    { label: "Available Skills", value: String(skills.length), icon: BookOpen },
-    { label: "Open Reports", value: String(reports.length), icon: Flag },
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Save a change, then reload so the page shows what the database holds.
+  async function save(method: "POST" | "PATCH" | "DELETE", body: object, done: string) {
+    try {
+      await apiRequest("admin/index.php", { method, body: JSON.stringify(body) });
+      toast.success(done);
+      await load();
+      return true;
+    } catch (error) {
+      toast.error(errorText(error, "Could not save the change."));
+      return false;
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await signOut();
+      void navigate({ to: "/login" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not log out.");
+    }
+  }
+
+  const stats: { label: string; value: number; icon: LucideIcon }[] = [
+    { label: "Registered Students", value: accounts.length, icon: Users },
+    { label: "Active Students", value: accounts.filter((a) => a.account_status === "Active").length, icon: UserCheck },
+    { label: "Available Skills", value: skills.length, icon: BookOpen },
   ];
 
   const match = (text: string, query: string) => text.toLowerCase().includes(query.trim().toLowerCase());
-  const visibleAccounts = accounts.filter((a) => match(`${a.name} ${a.studentId} ${a.email} ${a.department}`, accountQuery));
-  const visibleSkills = skills.filter((s) => match(s, skillQuery));
-  const visibleReports = reports.filter((r) => {
-    const name = accounts.find((a) => a.id === r.studentId)?.name ?? "";
-    return match(`${name} ${r.type} ${r.reason} ${r.reportedBy}`, reportQuery);
-  });
+  const visibleAccounts = accounts.filter((a) => match(`${a.full_name} ${a.student_id} ${a.email} ${a.department_name}`, accountQuery));
+  const visibleSkills = skills.filter((s) => match(s.skill_name, skillQuery));
 
-  function setStatus(id: string, status: AccountStatus) {
-    setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
-  }
-
-  function removeAccount(id: string) {
-    setAccounts((prev) => prev.filter((a) => a.id !== id));
-    setReports((prev) => prev.filter((r) => r.studentId !== id));
-  }
-
-  function handleAddSkill(event: FormEvent) {
+  async function handleAddSkill(event: FormEvent) {
     event.preventDefault();
     const name = newSkill.trim();
     if (!name) return;
-    if (skills.some((s) => s.toLowerCase() === name.toLowerCase())) {
-      toast.error("That skill already exists");
-      return;
-    }
-    setSkills((prev) => [...prev, name]);
-    setNewSkill("");
-    toast.success(`${name} added to predefined skills`);
+    if (await save("POST", { skill_name: name }, `${name} added to predefined skills`)) setNewSkill("");
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface">
+        <p className="text-sm text-muted-foreground">Loading admin data...</p>
+        <Button size="sm" variant="outline" onClick={() => void load()}>
+          Try again
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -123,10 +260,8 @@ function AdminPage() {
             </Link>
             <span className="rounded-md bg-navy px-2 py-0.5 text-xs font-semibold text-navy-foreground">Admin</span>
           </div>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/">
-              <LogOut /> Log out
-            </Link>
+          <Button variant="ghost" size="sm" onClick={handleLogout}>
+            <LogOut /> Log out
           </Button>
         </div>
       </header>
@@ -135,11 +270,11 @@ function AdminPage() {
         <div>
           <h1 className="text-2xl font-bold sm:text-[1.7rem]">Admin Dashboard</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Sample figures for demonstration. Actions here are not saved.
+            Manage student accounts and the predefined skill list.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3">
           {stats.map((s) => (
             <div key={s.label} className="rounded-xl border border-border bg-card p-4 shadow-(--shadow-card) sm:p-5">
               <span className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
@@ -154,13 +289,13 @@ function AdminPage() {
         <Panel title="Recent Registrations">
           <ul className="grid gap-x-6 sm:grid-cols-2">
             {accounts.slice(0, 6).map((a) => (
-              <li key={a.id} className="flex items-center gap-3 border-b border-border py-2.5">
-                <StudentAvatar src={a.avatar} name={a.name} size="sm" />
+              <li key={a.user_id} className="flex items-center gap-3 border-b border-border py-2.5">
+                <StudentAvatar src="" name={a.full_name} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{a.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{a.department}</p>
+                  <p className="truncate text-sm font-medium">{a.full_name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{a.department_name}</p>
                 </div>
-                <span className="shrink-0 text-xs text-muted-foreground">{a.joined}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{joinedDate(a.created_at)}</span>
               </li>
             ))}
           </ul>
@@ -170,7 +305,6 @@ function AdminPage() {
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="students"><GraduationCap className="mr-1.5 size-4" /> Student Accounts</TabsTrigger>
             <TabsTrigger value="skills"><BookOpen className="mr-1.5 size-4" /> Predefined Skills</TabsTrigger>
-            <TabsTrigger value="reports"><Flag className="mr-1.5 size-4" /> Reported Content ({reports.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="students" className="mt-4">
@@ -194,49 +328,37 @@ function AdminPage() {
                 <TableBody>
                   {visibleAccounts.length === 0 ? <NoRows colSpan={7} text="No students match your search." /> : null}
                   {visibleAccounts.map((a) => (
-                    <TableRow key={a.id}>
+                    <TableRow key={a.user_id}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <StudentAvatar src={a.avatar} name={a.name} size="sm" />
+                          <StudentAvatar src="" name={a.full_name} size="sm" />
                           <div className="min-w-0">
-                            <p className="font-medium whitespace-nowrap">{a.name}</p>
+                            <p className="font-medium whitespace-nowrap">{a.full_name}</p>
                             <p className="text-xs text-muted-foreground">{a.email}</p>
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="tabular-nums">{a.studentId}</TableCell>
-                      <TableCell className="min-w-36">{a.department}</TableCell>
+                      <TableCell className="tabular-nums">{a.student_id}</TableCell>
+                      <TableCell className="min-w-36">{a.department_name}</TableCell>
                       <TableCell>{a.semester}</TableCell>
-                      <TableCell className="whitespace-nowrap">{a.joined}</TableCell>
-                      <TableCell><StatusPill status={a.status} /></TableCell>
+                      <TableCell className="whitespace-nowrap">{joinedDate(a.created_at)}</TableCell>
+                      <TableCell><StatusPill status={a.account_status} /></TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-2">
-                          {a.status === "Active" ? (
+                          {a.account_status === "Active" ? (
                             <ConfirmDialog
-                              trigger={<Button size="sm" variant="outline">Suspend</Button>}
-                              title={`Suspend ${a.name}?`}
+                              trigger={<Button size="sm" variant="outline">Deactivate</Button>}
+                              title={`Deactivate ${a.full_name}?`}
                               description="The student will not be able to sign in until the account is reactivated."
-                              confirmLabel="Suspend account"
+                              confirmLabel="Deactivate account"
                               destructive
-                              onConfirm={() => { setStatus(a.id, "Suspended"); toast(`${a.name} suspended`); }}
+                              onConfirm={() => void save("PATCH", { user_id: a.user_id, account_status: "Inactive" }, `${a.full_name} deactivated`)}
                             />
                           ) : (
-                            <Button size="sm" variant="outline" onClick={() => { setStatus(a.id, "Active"); toast.success(`${a.name} reactivated`); }}>
+                            <Button size="sm" variant="outline" onClick={() => void save("PATCH", { user_id: a.user_id, account_status: "Active" }, `${a.full_name} reactivated`)}>
                               Reactivate
                             </Button>
                           )}
-                          <ConfirmDialog
-                            trigger={
-                              <Button size="icon-sm" variant="ghost" aria-label={`Remove ${a.name}`} className="text-destructive hover:text-destructive">
-                                <Trash2 />
-                              </Button>
-                            }
-                            title={`Remove ${a.name}'s account?`}
-                            description="The account, its skills and its connections will be deleted. This cannot be undone."
-                            confirmLabel="Remove account"
-                            destructive
-                            onConfirm={() => { removeAccount(a.id); toast(`${a.name}'s account removed`); }}
-                          />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -262,95 +384,34 @@ function AdminPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Skill</TableHead>
-                    <TableHead>Students teaching</TableHead>
-                    <TableHead>Students learning</TableHead>
+                    <TableHead>Student listings</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visibleSkills.length === 0 ? <NoRows colSpan={4} text="No skills match your search." /> : null}
+                  {visibleSkills.length === 0 ? <NoRows colSpan={3} text="No skills match your search." /> : null}
                   {visibleSkills.map((skill) => (
-                    <TableRow key={skill}>
-                      <TableCell className="font-medium">{skill}</TableCell>
-                      <TableCell>{students.filter((s) => s.teach.some((t) => t.skill === skill)).length}</TableCell>
-                      <TableCell>{students.filter((s) => s.learn.some((t) => t.skill === skill)).length}</TableCell>
+                    <TableRow key={skill.skill_id}>
+                      <TableCell className="font-medium">{skill.skill_name}</TableCell>
+                      <TableCell>{skill.total_students}</TableCell>
                       <TableCell>
                         <div className="flex justify-end">
-                          <ConfirmDialog
-                            trigger={<Button size="sm" variant="ghost" className="text-destructive hover:text-destructive">Remove</Button>}
-                            title="Remove this skill?"
-                            description={`"${skill}" will no longer be available for students to select.`}
-                            confirmLabel="Remove skill"
-                            destructive
-                            onConfirm={() => { setSkills((prev) => prev.filter((s) => s !== skill)); toast(`${skill} removed`); }}
-                          />
+                          {Number(skill.total_students) > 0 ? (
+                            <span className="text-xs text-muted-foreground">In use</span>
+                          ) : (
+                            <ConfirmDialog
+                              trigger={<Button size="sm" variant="ghost" className="text-destructive hover:text-destructive">Remove</Button>}
+                              title="Remove this skill?"
+                              description={`"${skill.skill_name}" will no longer be available for students to select.`}
+                              confirmLabel="Remove skill"
+                              destructive
+                              onConfirm={() => void save("DELETE", { skill_id: skill.skill_id }, `${skill.skill_name} removed`)}
+                            />
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
-              </Table>
-            </Panel>
-          </TabsContent>
-
-          <TabsContent value="reports" className="mt-4">
-            <Panel>
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-base font-semibold">Inappropriate Profiles and Skill Listings</h2>
-                <SearchBox value={reportQuery} onChange={setReportQuery} label="Search reports" />
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Reported student</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Reported by</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visibleReports.length === 0 ? (
-                    <NoRows colSpan={6} text={reports.length === 0 ? "No open reports. Everything has been reviewed." : "No reports match your search."} />
-                  ) : null}
-                  {visibleReports.map((r) => {
-                    const account = accounts.find((a) => a.id === r.studentId);
-                    if (!account) return null;
-                    return (
-                      <TableRow key={r.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <StudentAvatar src={account.avatar} name={account.name} size="sm" />
-                            <span className="font-medium whitespace-nowrap">{account.name}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">{r.type}</TableCell>
-                        <TableCell className="min-w-56">{r.reason}</TableCell>
-                        <TableCell className="whitespace-nowrap">{r.reportedBy}</TableCell>
-                        <TableCell className="whitespace-nowrap">{r.date}</TableCell>
-                        <TableCell>
-                          <div className="flex justify-end gap-2">
-                            <Button size="sm" variant="outline" onClick={() => { setReports((prev) => prev.filter((x) => x.id !== r.id)); toast(`Report about ${account.name} dismissed`); }}>
-                              Dismiss
-                            </Button>
-                            <ConfirmDialog
-                              trigger={<Button size="sm" variant="ghost" className="text-destructive hover:text-destructive">{r.type === "Profile" ? "Suspend profile" : "Remove listing"}</Button>}
-                              title={r.type === "Profile" ? `Suspend ${account.name}'s profile?` : `Remove ${account.name}'s skill listing?`}
-                              description={r.type === "Profile" ? "The profile will be hidden from other students until it is reviewed." : "The reported skill listing will be removed from the student's profile."}
-                              confirmLabel={r.type === "Profile" ? "Suspend profile" : "Remove listing"}
-                              destructive
-                              onConfirm={() => {
-                                if (r.type === "Profile") setStatus(account.id, "Suspended");
-                                setReports((prev) => prev.filter((x) => x.id !== r.id));
-                                toast(r.type === "Profile" ? `${account.name}'s profile suspended` : `Listing removed from ${account.name}'s profile`);
-                              }}
-                            />
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
                 </TableBody>
               </Table>
             </Panel>

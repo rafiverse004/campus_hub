@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 if (!isset($_SESSION["user_id"])) {
     http_response_code(401);
@@ -28,6 +31,7 @@ try {
 
     $database = new Database();
     $conn = $database->connect();
+    requireActiveUser($conn);
 
     $user_id = $_SESSION["user_id"];
 
@@ -45,6 +49,8 @@ try {
         JOIN Users u ON cr.sender_id = u.user_id
         JOIN Departments d ON u.department_id = d.department_id
         WHERE cr.receiver_id = ?
+        AND u.account_status = 'Active'
+        AND u.role = 'Student'
         AND cr.status = 'Pending'
         ORDER BY cr.created_at DESC
     ");
@@ -67,6 +73,8 @@ try {
         JOIN Users u ON cr.receiver_id = u.user_id
         JOIN Departments d ON u.department_id = d.department_id
         WHERE cr.sender_id = ?
+        AND u.account_status = 'Active'
+        AND u.role = 'Student'
         AND cr.status = 'Pending'
         ORDER BY cr.created_at DESC
     ");
@@ -96,6 +104,8 @@ try {
             cr.sender_id = ? OR cr.receiver_id = ?
         )
         AND cr.status = 'Accepted'
+        AND u.account_status = 'Active'
+        AND u.role = 'Student'
         ORDER BY u.full_name
     ");
 

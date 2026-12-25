@@ -20,13 +20,13 @@ export const LEVELS: Level[] = ["Beginner", "Intermediate", "Advanced"];
 export const AVAILABILITY: Availability[] = ["Available", "Busy", "Unavailable"];
 
 export const DEPARTMENTS = [
-  "Computer Science & Engineering",
-  "Electrical & Electronic Engineering",
-  "Civil Engineering",
-  "Business Administration",
-  "English",
-  "Law",
-  "Economics",
+  { id: 1, name: "CSE" },
+  { id: 2, name: "EEE" },
+  { id: 3, name: "BBA" },
+  { id: 4, name: "English" },
+  { id: 5, name: "Law" },
+  { id: 6, name: "Civil" },
+  { id: 7, name: "Pharmacy" },
 ] as const;
 
 export const SEMESTERS = Array.from({ length: 12 }, (_, i) => i + 1);

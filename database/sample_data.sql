@@ -14,6 +14,20 @@ INSERT IGNORE INTO Departments (department_name) VALUES
 ('Pharmacy');
 
 
+-- Skills (same list the frontend uses)
+INSERT IGNORE INTO Skills (skill_name) VALUES
+('Literature Review & Research'),
+('Academic Writing & Paper Writing'),
+('Data Analysis & Statistics'),
+('Programming & Competitive Programming'),
+('Web Development'),
+('AI & Machine Learning'),
+('Graphic Design & UI/UX'),
+('Presentation & Public Speaking'),
+('Video Editing & Content Creation'),
+('Productivity & Office Tools');
+
+
 -- ==========================================
 -- 2. VERIFY DEPARTMENTS AND SKILLS
 -- ==========================================
@@ -35,33 +49,45 @@ INSERT IGNORE INTO Users (
     semester,
     bio
 ) VALUES
-('202400001', 'Rahim Ahmed', 'rahim@example.com', 'DEMO_HASH_1',
+('202400001', 'Rahim Ahmed', 'rahim@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'CSE'), 4,
  'Interested in programming and AI.'),
 
-('202400002', 'Nusrat Jahan', 'nusrat@example.com', 'DEMO_HASH_2',
+('202400002', 'Nusrat Jahan', 'nusrat@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'EEE'), 5,
  'Interested in electronics and robotics.'),
 
-('202400003', 'Tanvir Hasan', 'tanvir@example.com', 'DEMO_HASH_3',
+('202400003', 'Tanvir Hasan', 'tanvir@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'BBA'), 3,
  'Interested in business and management.'),
 
-('202400004', 'Sadia Islam', 'sadia@example.com', 'DEMO_HASH_4',
+('202400004', 'Sadia Islam', 'sadia@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'English'), 6,
  'Interested in literature and writing.'),
 
-('202400005', 'Fahim Rahman', 'fahim@example.com', 'DEMO_HASH_5',
+('202400005', 'Fahim Rahman', 'fahim@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'Law'), 7,
  'Interested in legal research.'),
 
-('202400006', 'Mim Akter', 'mim@example.com', 'DEMO_HASH_6',
+('202400006', 'Mim Akter', 'mim@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'Civil'), 2,
  'Interested in civil engineering.'),
 
-('202400007', 'Sakib Hossain', 'sakib@example.com', 'DEMO_HASH_7',
+('202400007', 'Sakib Hossain', 'sakib@example.com', '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq',
  (SELECT department_id FROM Departments WHERE department_name = 'Pharmacy'), 8,
  'Interested in research and healthcare.');
+
+
+-- Demo passwords: students use Student@123, the admin uses Admin@123.
+-- The UPDATE also repairs a database that was seeded with the old placeholders.
+UPDATE Users SET password_hash = '$2y$10$yTxLXWHJ8yDb5UfGlHxoNek8sj2GW/sUtcxVoCwpPyQarvkOh7HAq'
+WHERE password_hash LIKE 'DEMO\_HASH\_%';
+
+INSERT IGNORE INTO Users
+    (student_id, full_name, email, password_hash, department_id, semester, role)
+VALUES
+    ('202400000', 'CampusHub Admin', 'admin@example.com', '$2y$10$G2LQSojO4YVsQAQXiiJYKuIlO/2XOoxWhbak1/F.2YFkdQjk3sW62',
+     (SELECT department_id FROM Departments WHERE department_name = 'CSE'), 1, 'Admin');
 
 
 -- ==========================================
@@ -259,7 +285,7 @@ FROM (
            'Connection Request' AS notification_type,
            'Rahim Ahmed sent you a connection request.' AS message
     UNION ALL
-    SELECT '202400003', 'Accepted Request',
+    SELECT '202400002', 'Accepted Request',
            'Your connection request was accepted.'
     UNION ALL
     SELECT '202400006', 'New Message',

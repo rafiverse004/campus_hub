@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
   LayoutDashboard,
@@ -11,7 +11,8 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Logo } from "@/components/campus/Logo";
 import { StudentAvatar } from "@/components/campus/StudentAvatar";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,17 @@ function useNavItems(): NavItem[] {
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const items = useNavItems();
+  const { signOut } = useAppStore();
+
+  // The layout redirects to the sign-in page once the session is cleared.
+  async function handleLogout() {
+    try {
+      await signOut();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not log out.");
+    }
+  }
+
   return (
     <nav className="flex flex-1 flex-col gap-1" aria-label="Student">
       {items.map((item) => (
@@ -75,21 +87,68 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           ) : null}
         </Link>
       ))}
-      <Link
-        to="/"
-        {...(onNavigate ? { onClick: onNavigate } : {})}
+      <button
+        type="button"
+        onClick={handleLogout}
         className="mt-auto flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
       >
         <LogOut className="size-4" /> Log out
-      </Link>
+      </button>
     </nav>
   );
 }
 
 function StudentLayout() {
-  const { me, notifications } = useAppStore();
+  const { session, refreshSession, loadConnections, loadInbox, loadNotifications, me, notifications } = useAppStore();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const unreadNotifications = notifications.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    if (session === "guest") void navigate({ to: "/login", replace: true });
+  }, [session, navigate]);
+
+  // Refresh on every page change so new students and requests appear.
+  useEffect(() => {
+    if (session !== "authed") return;
+    loadConnections().catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Failed to load connections");
+    });
+  }, [session, pathname, loadConnections]);
+
+  // Check for new messages and notifications every few seconds while the tab is visible.
+  useEffect(() => {
+    if (session !== "authed") return;
+    const check = () => {
+      if (document.hidden) return;
+      Promise.all([loadInbox(), loadNotifications()]).catch((error) => {
+        console.error("Failed to check for updates:", error);
+      });
+    };
+    check();
+    const timer = window.setInterval(check, 5000);
+    return () => window.clearInterval(timer);
+  }, [session, pathname, loadInbox, loadNotifications]);
+
+  if (session !== "authed") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface px-4 text-center">
+        {session === "error" ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Cannot reach the server. Check that Apache and MySQL are running.
+            </p>
+            <Button size="sm" onClick={() => void refreshSession()}>
+              Try again
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface lg:pl-64">

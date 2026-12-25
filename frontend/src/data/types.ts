@@ -1,5 +1,5 @@
-// Shapes shared by the mock data, the store and the pages.
-// They mirror what the future PHP + MySQL API is expected to return as JSON.
+// Shapes shared by the store and the pages.
+// The store builds them from the PHP API responses.
 
 export type Availability = "Available" | "Busy" | "Unavailable";
 export type Level = "Beginner" | "Intermediate" | "Advanced";
@@ -27,6 +27,7 @@ export interface Student {
 
 /** The signed-in student's own account, including private fields. */
 export interface MyProfile {
+  userId?: string;
   name: string;
   studentId: string;
   email: string;
@@ -45,12 +46,21 @@ export interface Message {
   time: string;
 }
 
+export interface MessagePreview {
+  from: "me" | "them";
+  text: string;
+  time: string;
+  /** Unix seconds, used to sort conversations. */
+  at: number;
+}
+
 export type NotificationType = "request" | "accepted" | "message";
 
 export interface AppNotification {
   id: string;
   type: NotificationType;
-  studentId: string;
+  /** The sentence stored by the backend. */
+  text: string;
   time: string;
   read: boolean;
 }

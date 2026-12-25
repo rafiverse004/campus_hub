@@ -1,7 +1,8 @@
+import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bell, Inbox, MessageSquare, Users } from "lucide-react";
 import { EmptyState } from "@/components/campus/EmptyState";
-import { NotificationText } from "@/components/campus/NotificationText";
+import { NotificationIcon } from "@/components/campus/NotificationIcon";
 import { Panel } from "@/components/campus/PageHeader";
 import { RequestActions, StudentLink } from "@/components/campus/RequestRow";
 import { StatusBadge } from "@/components/campus/StatusBadge";
@@ -26,8 +27,17 @@ function SeeAll({ to, label }: { to: "/discover" | "/connections" | "/messages" 
 }
 
 function DashboardPage() {
-  const { me, students, mySkills, relations, conversations, unread, notifications, getStudent, markNotificationRead } =
-    useAppStore();
+  const {
+    me,
+    students,
+    studentsLoaded,
+    mySkills,
+    relations,
+    previews,
+    unread,
+    notifications,
+    markNotificationRead,
+  } = useAppStore();
   const firstName = me.name.split(" ")[0] ?? me.name;
 
   const recommended = recommendStudents(
@@ -37,10 +47,16 @@ function DashboardPage() {
   ).slice(0, 3);
   const incoming = students.filter((s) => relations[s.id] === "incoming").slice(0, 3);
   const recentChats = students
-    .filter((s) => relations[s.id] === "connected" && (conversations[s.id]?.length ?? 0) > 0)
+    .filter((s) => relations[s.id] === "connected" && previews[s.id])
+    .sort((a, b) => (previews[b.id]?.at ?? 0) - (previews[a.id]?.at ?? 0))
     .slice(0, 3);
   const latestNotifications = notifications.slice(0, 4);
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  // Until the first load finishes, zero counts and empty lists would be wrong.
+  if (!studentsLoaded) {
+    return <p className="text-sm text-muted-foreground">Loading dashboard...</p>;
+  }
 
   return (
     <div className="space-y-6">
@@ -100,22 +116,24 @@ function DashboardPage() {
           ) : (
             <ul className="divide-y divide-border">
               {latestNotifications.map((n) => {
-                const student = getStudent(n.studentId);
-                if (!student) return null;
                 return (
                   <li key={n.id}>
                     <button
                       type="button"
-                      onClick={() => markNotificationRead(n.id)}
+                      onClick={() => {
+                        markNotificationRead(n.id).catch((error) => {
+                          toast.error(error instanceof Error ? error.message : "Could not mark as read.");
+                        });
+                      }}
                       className="flex w-full items-center gap-3 py-2.5 text-left"
                     >
                       <span
                         className={`size-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-primary"}`}
                         aria-label={n.read ? undefined : "Unread"}
                       />
-                      <StudentAvatar src={student.avatar} name={student.name} size="sm" />
+                      <NotificationIcon type={n.type} />
                       <span className="min-w-0 flex-1 text-sm">
-                        <NotificationText type={n.type} name={student.name} />
+                        {n.text}
                         <span className="block text-xs text-muted-foreground">{n.time}</span>
                       </span>
                     </button>
@@ -139,7 +157,11 @@ function DashboardPage() {
           <EmptyState
             icon={Users}
             title="No recommendations yet"
-            description="Add skills you can teach or want to learn and we will suggest students who match."
+            description={
+              mySkills.teach.length + mySkills.learn.length === 0
+                ? "Add skills you can teach or want to learn and we will suggest students who match."
+                : "No new students match your skills right now."
+            }
             action={
               <Button asChild size="sm">
                 <Link to="/skills">Manage my skills</Link>
@@ -185,8 +207,7 @@ function DashboardPage() {
           ) : (
             <ul className="divide-y divide-border">
               {recentChats.map((s) => {
-                const thread = conversations[s.id] ?? [];
-                const last = thread[thread.length - 1];
+                const last = previews[s.id];
                 const count = unread[s.id] ?? 0;
                 return (
                   <li key={s.id}>

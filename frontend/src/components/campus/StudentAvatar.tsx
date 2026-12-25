@@ -20,11 +20,26 @@ interface Props {
 export function StudentAvatar({ src, name, size = "md", status, className }: Props) {
   return (
     <span className={cn("relative inline-block shrink-0", SIZES[size], className)}>
-      <img
-        src={src}
-        alt={`${name}'s profile picture`}
-        className="size-full rounded-full border border-border bg-muted object-cover"
-      />
+      {src ? (
+        <img
+          src={src}
+          alt={`${name}'s profile picture`}
+          className="size-full rounded-full border border-border bg-muted object-cover"
+        />
+      ) : (
+        <span
+          role="img"
+          aria-label={`${name}'s profile picture`}
+          className="flex size-full items-center justify-center rounded-full border border-border bg-muted text-sm font-semibold text-muted-foreground"
+        >
+          {name
+            .split(" ")
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase())
+            .join("")}
+        </span>
+      )}
       {status ? (
         <StatusDot
           status={status}

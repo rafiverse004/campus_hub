@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
@@ -37,17 +39,23 @@ try {
 
     $stmt = $conn->prepare("
         SELECT
-            user_id,
-            student_id,
-            full_name,
-            email,
-            password_hash,
-            department_id,
-            semester,
-            role,
-            account_status
-        FROM Users
-        WHERE email = ?
+            u.user_id,
+            u.student_id,
+            u.full_name,
+            u.email,
+            u.password_hash,
+            u.semester,
+            u.role,
+            u.account_status,
+            u.availability,
+            u.bio,
+            u.github_link,
+            u.profile_picture,
+            d.department_name AS department
+        FROM Users u
+        JOIN Departments d
+            ON u.department_id = d.department_id
+        WHERE u.email = ?
         LIMIT 1
     ");
 

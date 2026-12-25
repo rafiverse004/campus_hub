@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 // Check login
 if (!isset($_SESSION["user_id"])) {
@@ -18,6 +21,7 @@ if (!isset($_SESSION["user_id"])) {
 
 $database = new Database();
 $conn = $database->connect();
+requireActiveUser($conn);
 
 $user_id = $_SESSION["user_id"];
 
@@ -40,7 +44,8 @@ try {
                 u.semester,
                 u.bio,
                 u.github_link,
-                u.availability
+                u.availability,
+                u.role
             FROM Users u
             JOIN Departments d
                 ON u.department_id = d.department_id
@@ -127,7 +132,7 @@ try {
             }
 
             if ($field === "github_link" && $value !== null && $value !== "") {
-                if (!filter_var($value, FILTER_VALIDATE_URL)) {
+                if (!is_string($value) || !preg_match('#^https://github\.com/[\w-]+/?$#D', $value)) {
                     throw new InvalidArgumentException("Invalid GitHub URL");
                 }
             }

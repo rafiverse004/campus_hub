@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Clock, MessageSquare, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -5,10 +6,6 @@ import { Button } from "@/components/ui/button";
 import type { Student } from "@/data/types";
 import { useAppStore } from "@/store/app-store";
 
-/**
- * The one connection control shown next to a student. What it offers depends
- * on where the two students stand: connect, request sent, accept, or message.
- */
 export function ConnectButton({
   student,
   size = "sm",
@@ -19,8 +16,38 @@ export function ConnectButton({
   className?: string;
 }) {
   const { relations, sendRequest, acceptRequest } = useAppStore();
+  const [loading, setLoading] = useState(false);
+
   const relation = relations[student.id];
   const firstName = student.name.split(" ")[0] ?? student.name;
+
+  const handleSendRequest = async () => {
+    try {
+      setLoading(true);
+      await sendRequest(student.id);
+      toast.success(`Connection request sent to ${firstName}`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to send request",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAcceptRequest = async () => {
+    try {
+      setLoading(true);
+      await acceptRequest(student.id);
+      toast.success(`You and ${firstName} are now connected`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to accept request",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (relation === "connected") {
     return (
@@ -45,12 +72,10 @@ export function ConnectButton({
       <Button
         size={size}
         className={className}
-        onClick={() => {
-          acceptRequest(student.id);
-          toast.success(`You and ${firstName} are now connected`);
-        }}
+        onClick={handleAcceptRequest}
+        disabled={loading}
       >
-        <Check /> Accept request
+        <Check /> {loading ? "Accepting..." : "Accept request"}
       </Button>
     );
   }
@@ -59,12 +84,10 @@ export function ConnectButton({
     <Button
       size={size}
       className={className}
-      onClick={() => {
-        sendRequest(student.id);
-        toast.success(`Connection request sent to ${firstName}`);
-      }}
+      onClick={handleSendRequest}
+      disabled={loading}
     >
-      <UserPlus /> Connect
+      <UserPlus /> {loading ? "Sending..." : "Connect"}
     </Button>
   );
 }

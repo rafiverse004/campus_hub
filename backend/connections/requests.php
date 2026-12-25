@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 if (!isset($_SESSION["user_id"])) {
     http_response_code(401);
@@ -37,6 +40,7 @@ if (!is_array($data) || empty($data["action"])) {
 
 $database = new Database();
 $conn = $database->connect();
+requireActiveUser($conn);
 
 $user_id = $_SESSION["user_id"];
 $action = $data["action"];
@@ -45,6 +49,10 @@ try {
 
     // SEND CONNECTION REQUEST
     if ($action === "send") {
+
+        if ($_SESSION["role"] !== "Student") {
+            throw new InvalidArgumentException("Only students can send connection requests");
+        }
 
         $receiver_id = $data["receiver_id"] ?? null;
         $note = trim($data["note"] ?? "");
@@ -160,6 +168,17 @@ try {
 
         if (!$request || $request["status"] !== "Pending") {
             throw new InvalidArgumentException("Pending request not found");
+        }
+
+        if ($action === "accept") {
+            $stmt = $conn->prepare(
+                "SELECT user_id FROM Users WHERE user_id = ? AND account_status = 'Active'"
+            );
+            $stmt->execute([$request["sender_id"]]);
+
+            if (!$stmt->fetch()) {
+                throw new InvalidArgumentException("This student's account is no longer active");
+            }
         }
 
         $stmt = $conn->prepare("

@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 if (!isset($_SESSION["user_id"])) {
     http_response_code(401);
@@ -17,6 +20,7 @@ if (!isset($_SESSION["user_id"])) {
 
 $database = new Database();
 $conn = $database->connect();
+requireActiveUser($conn);
 
 $user_id = $_SESSION["user_id"];
 $method = $_SERVER["REQUEST_METHOD"];
@@ -38,21 +42,27 @@ try {
 
             // Verify accepted connection
             $stmt = $conn->prepare("
-                SELECT request_id
-                FROM Connection_Requests
-                WHERE (
-                    sender_id = ? AND receiver_id = ?
-                ) OR (
-                    sender_id = ? AND receiver_id = ?
-                )
-                AND status = 'Accepted'
-            ");
+    SELECT request_id
+    FROM Connection_Requests
+    WHERE (
+        (sender_id = ? AND receiver_id = ?)
+        OR
+        (sender_id = ? AND receiver_id = ?)
+    )
+    AND status = 'Accepted'
+    AND EXISTS (
+        SELECT 1 FROM Users
+        WHERE user_id = ? AND account_status = 'Active'
+    )
+    LIMIT 1
+");
 
             $stmt->execute([
                 $user_id,
                 $other_user_id,
                 $other_user_id,
-                $user_id
+                $user_id,
+                $other_user_id
             ]);
 
             if (!$stmt->fetch()) {
@@ -79,6 +89,7 @@ try {
                     receiver_id,
                     message_text,
                     sent_at,
+                    UNIX_TIMESTAMP(sent_at) AS sent_ts,
                     is_read
                 FROM Messages
                 WHERE (
@@ -86,7 +97,7 @@ try {
                 ) OR (
                     sender_id = ? AND receiver_id = ?
                 )
-                ORDER BY sent_at ASC
+                ORDER BY sent_at ASC, message_id ASC
             ");
 
             $stmt->execute([
@@ -110,8 +121,25 @@ try {
                 u.user_id,
                 u.full_name,
                 u.profile_picture,
+                lm.message_text AS last_message,
+                lm.sender_id AS last_sender_id,
+                UNIX_TIMESTAMP(lm.sent_at) AS last_sent_at,
                 (
-                    SELECT m.message_text
+                    SELECT COUNT(*)
+                    FROM Messages um
+                    WHERE um.sender_id = u.user_id
+                    AND um.receiver_id = ?
+                    AND um.is_read = FALSE
+                ) AS unread_count
+            FROM Connection_Requests cr
+            JOIN Users u
+                ON u.user_id = CASE
+                    WHEN cr.sender_id = ? THEN cr.receiver_id
+                    ELSE cr.sender_id
+                END
+            LEFT JOIN Messages lm
+                ON lm.message_id = (
+                    SELECT m.message_id
                     FROM Messages m
                     WHERE (
                         m.sender_id = ? AND m.receiver_id = u.user_id
@@ -120,27 +148,16 @@ try {
                     )
                     ORDER BY m.sent_at DESC, m.message_id DESC
                     LIMIT 1
-                ) AS last_message
-            FROM Connection_Requests cr
-            JOIN Users u
-                ON u.user_id = CASE
-                    WHEN cr.sender_id = ? THEN cr.receiver_id
-                    ELSE cr.sender_id
-                END
+                )
             WHERE (
                 cr.sender_id = ? OR cr.receiver_id = ?
             )
             AND cr.status = 'Accepted'
+            AND u.account_status = 'Active'
             ORDER BY u.full_name
         ");
 
-        $stmt->execute([
-            $user_id,
-            $user_id,
-            $user_id,
-            $user_id,
-            $user_id
-        ]);
+        $stmt->execute(array_fill(0, 6, $user_id));
 
         echo json_encode([
             "success" => true,
@@ -159,7 +176,8 @@ try {
         if (
             !is_array($data) ||
             empty($data["receiver_id"]) ||
-            !isset($data["message_text"])
+            !isset($data["message_text"]) ||
+            !is_string($data["message_text"])
         ) {
             http_response_code(400);
             echo json_encode([
@@ -181,6 +199,11 @@ try {
             throw new InvalidArgumentException("Message cannot be empty");
         }
 
+        // The TEXT column holds at most 65535 bytes
+        if (strlen($message_text) > 65535) {
+            throw new InvalidArgumentException("Message is too long");
+        }
+
         // Check accepted connection
         $stmt = $conn->prepare("
             SELECT request_id
@@ -191,6 +214,10 @@ try {
                 (sender_id = ? AND receiver_id = ?)
             )
             AND status = 'Accepted'
+            AND EXISTS (
+                SELECT 1 FROM Users
+                WHERE user_id = ? AND account_status = 'Active'
+            )
             LIMIT 1
         ");
 
@@ -198,7 +225,8 @@ try {
             $user_id,
             $receiver_id,
             $receiver_id,
-            $user_id
+            $user_id,
+            $receiver_id
         ]);
 
         if (!$stmt->fetch()) {

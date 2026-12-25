@@ -1,17 +1,29 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 // Check admin authentication
-if (
-    !isset($_SESSION["user_id"]) ||
-    !isset($_SESSION["role"]) ||
-    $_SESSION["role"] !== "Admin"
-) {
+if (!isset($_SESSION["user_id"])) {
+    http_response_code(401);
+    echo json_encode([
+        "success" => false,
+        "message" => "Please log in first"
+    ]);
+    exit;
+}
+
+$database = new Database();
+$conn = $database->connect();
+
+// The role is read from the database, not trusted from an old session
+if (requireActiveUser($conn)["role"] !== "Admin") {
     http_response_code(403);
     echo json_encode([
         "success" => false,
@@ -19,9 +31,6 @@ if (
     ]);
     exit;
 }
-
-$database = new Database();
-$conn = $database->connect();
 
 $method = $_SERVER["REQUEST_METHOD"];
 

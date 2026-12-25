@@ -9,7 +9,6 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import heroAsset from "@/assets/hero.jpg.asset.json";
 import { Logo } from "@/components/campus/Logo";
 import { SkillChip } from "@/components/campus/SkillChip";
 import { StatusBadge } from "@/components/campus/StatusBadge";
@@ -21,9 +20,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { platformStats } from "@/data/admin";
 import { SKILLS, UNIVERSITY } from "@/data/constants";
-import { students } from "@/data/students";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -47,16 +44,17 @@ export const Route = createFileRoute("/")({
   component: LandingPage,
 });
 
+// Made-up profiles that only illustrate the directory on this page.
+const EXAMPLES = [
+  { name: "Example Student A", department: "CSE", semester: 5, availability: "Available", teach: ["Web Development", "AI & Machine Learning"] },
+  { name: "Example Student B", department: "English", semester: 3, availability: "Busy", teach: ["Academic Writing & Paper Writing"] },
+  { name: "Example Student C", department: "BBA", semester: 7, availability: "Available", teach: ["Presentation & Public Speaking"] },
+] as const;
+
 const NAV = [
   { label: "Features", href: "#features" },
   { label: "About", href: "#about" },
   { label: "FAQs", href: "#faqs" },
-];
-
-const STATS = [
-  { label: "Registered Students", value: platformStats.registeredStudents.toLocaleString("en-US") + "+" },
-  { label: "Available Skills", value: String(SKILLS.length) },
-  { label: "Connections Made", value: platformStats.connectionsMade.toLocaleString("en-US") + "+" },
 ];
 
 const FEATURES = [
@@ -126,10 +124,6 @@ const FAQS = [
 ];
 
 function LandingPage() {
-  const previewStudents = students.filter((s) =>
-    ["nusrat-jahan", "mahmudul-hasan", "tasnim-rahman"].includes(s.id),
-  );
-
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
@@ -189,7 +183,7 @@ function LandingPage() {
               </div>
             </div>
             <img
-              src={heroAsset.url}
+              src="/hero.jpg"
               alt="Four students working together around a table with a laptop, a tablet and books"
               width={1472}
               height={1104}
@@ -197,18 +191,6 @@ function LandingPage() {
               className="w-full rounded-2xl border border-border"
             />
           </div>
-        </section>
-
-        {/* Statistics */}
-        <section className="border-y border-border bg-background" aria-label="CampusHub in numbers">
-          <dl className="mx-auto grid max-w-6xl grid-cols-1 divide-y divide-border px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6">
-            {STATS.map((stat) => (
-              <div key={stat.label} className="py-7 text-center">
-                <dd className="font-display text-3xl font-bold text-primary">{stat.value}</dd>
-                <dt className="mt-1 text-sm text-muted-foreground">{stat.label}</dt>
-              </div>
-            ))}
-          </dl>
         </section>
 
         {/* Website preview */}
@@ -243,10 +225,10 @@ function LandingPage() {
                 ))}
               </div>
               <div className="mt-4 grid gap-4 md:grid-cols-3">
-                {previewStudents.map((s) => (
-                  <div key={s.id} className="rounded-xl border border-border bg-card p-4">
+                {EXAMPLES.map((s) => (
+                  <div key={s.name} className="rounded-xl border border-border bg-card p-4">
                     <div className="flex items-center gap-3">
-                      <StudentAvatar src={s.avatar} name={s.name} />
+                      <StudentAvatar src="" name={s.name} />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{s.name}</p>
                         <p className="truncate text-xs text-muted-foreground">
@@ -256,8 +238,8 @@ function LandingPage() {
                     </div>
                     <StatusBadge status={s.availability} className="mt-3" />
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      {s.teach.slice(0, 2).map((t) => (
-                        <SkillChip key={t.skill} skill={t.skill} />
+                      {s.teach.map((skill) => (
+                        <SkillChip key={skill} skill={skill} />
                       ))}
                     </div>
                     <div className="mt-4 grid grid-cols-2 gap-2 text-center text-xs font-medium">
@@ -390,7 +372,7 @@ function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[2fr_1fr_1.5fr]">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[2fr_1fr]">
           <div>
             <Logo />
             <p className="mt-3 max-w-sm text-sm text-muted-foreground">
@@ -404,14 +386,6 @@ function LandingPage() {
               <li><a href="#features" className="hover:text-primary">Features</a></li>
               <li><a href="#faqs" className="hover:text-primary">FAQs</a></li>
               <li><Link to="/admin" className="hover:text-primary">Admin</Link></li>
-            </ul>
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold">Contact</h3>
-            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-              <li>support@campushub.example</li>
-              <li>+880 1XXX-XXXXXX</li>
-              <li>Student Affairs Office, {UNIVERSITY}</li>
             </ul>
           </div>
         </div>

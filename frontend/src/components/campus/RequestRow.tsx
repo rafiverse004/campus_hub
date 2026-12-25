@@ -9,15 +9,21 @@ import { ConfirmDialog } from "./ConfirmDialog";
 export function RequestActions({ student, className = "" }: { student: Student; className?: string }) {
   const { acceptRequest, rejectRequest } = useAppStore();
   const firstName = student.name.split(" ")[0] ?? student.name;
+  async function respond(action: (id: string) => Promise<void>, message: string) {
+    try {
+      await action(student.id);
+      toast.success(message);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Request operation failed");
+    }
+  }
+
   return (
     <div className={`flex gap-2 ${className}`}>
       <Button
         size="sm"
         className="flex-1"
-        onClick={() => {
-          acceptRequest(student.id);
-          toast.success(`You and ${firstName} are now connected`);
-        }}
+        onClick={() => void respond(acceptRequest, `You and ${firstName} are now connected`)}
       >
         Accept
       </Button>
@@ -31,10 +37,7 @@ export function RequestActions({ student, className = "" }: { student: Student; 
         description={`${student.name} will not be told, and can send you a new request later.`}
         confirmLabel="Reject request"
         destructive
-        onConfirm={() => {
-          rejectRequest(student.id);
-          toast(`Request from ${firstName} rejected`);
-        }}
+        onConfirm={() => void respond(rejectRequest, `Request from ${firstName} rejected`)}
       />
     </div>
   );

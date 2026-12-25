@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, MessageSquare, Send, Users } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/campus/EmptyState";
 import { PageHeader } from "@/components/campus/PageHeader";
@@ -13,34 +14,56 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
 export const Route = createFileRoute("/_student/messages")({
-  validateSearch: z.object({ with: z.string().optional() }),
+  validateSearch: z.object({ with: z.coerce.string().optional() }),
   head: () => pageHead("Messages", "One-to-one conversations with your CampusHub connections."),
   component: MessagesPage,
 });
 
 function MessagesPage() {
-  const { students, relations, conversations, unread, sendMessage, markConversationRead } = useAppStore();
+  const { students, relations, previews, threads, unread, loadThread, sendMessage } = useAppStore();
   const { with: selectedId } = Route.useSearch();
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const connected = students.filter((s) => relations[s.id] === "connected");
+  // Most recent conversation first.
+  const connected = students
+    .filter((s) => relations[s.id] === "connected")
+    .sort((a, b) => (previews[b.id]?.at ?? 0) - (previews[a.id]?.at ?? 0));
   const selected = connected.find((s) => s.id === selectedId);
-  const thread = selected ? (conversations[selected.id] ?? []) : [];
+  const openId = selected?.id;
+  const loaded = openId ? threads[openId] : undefined;
+  const thread = loaded ?? [];
 
   useEffect(() => {
-    if (selected) markConversationRead(selected.id);
-  }, [selected, markConversationRead]);
+    if (!openId) return;
+    loadThread(openId).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not load messages.");
+    });
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      loadThread(openId).catch((error) => console.error("Failed to refresh messages:", error));
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [openId, loadThread]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selected?.id, thread.length]);
+  }, [openId, thread.length]);
 
-  function handleSend(event: FormEvent) {
+  async function handleSend(event: FormEvent) {
     event.preventDefault();
-    if (!selected || !draft.trim()) return;
-    sendMessage(selected.id, draft);
-    setDraft("");
+    if (!selected || !draft.trim() || sending) return;
+    const text = draft;
+    setSending(true);
+    try {
+      await sendMessage(selected.id, text);
+      setDraft((current) => (current === text ? "" : current));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Message was not sent.");
+    } finally {
+      setSending(false);
+    }
   }
 
   if (connected.length === 0) {
@@ -70,8 +93,7 @@ function MessagesPage() {
           <p className="border-b border-border px-4 py-3 text-sm font-semibold">Conversations</p>
           <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Conversations">
             {connected.map((s) => {
-              const messages = conversations[s.id] ?? [];
-              const last = messages[messages.length - 1];
+              const last = previews[s.id];
               const count = unread[s.id] ?? 0;
               return (
                 <li key={s.id}>
@@ -130,7 +152,9 @@ function MessagesPage() {
               </header>
 
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-surface px-4 py-4" data-testid="thread">
-                {thread.length === 0 ? (
+                {!loaded ? (
+                  <p className="py-10 text-center text-sm text-muted-foreground">Loading messages...</p>
+                ) : thread.length === 0 ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">
                     No messages yet. Say hello to {selected.name.split(" ")[0]}.
                   </p>
@@ -161,8 +185,9 @@ function MessagesPage() {
                   placeholder="Type a message"
                   aria-label="Message"
                   autoComplete="off"
+                  maxLength={2000}
                 />
-                <Button type="submit" disabled={!draft.trim()}>
+                <Button type="submit" disabled={!draft.trim() || sending}>
                   <Send /> <span className="hidden sm:inline">Send</span>
                   <span className="sr-only sm:hidden">Send</span>
                 </Button>

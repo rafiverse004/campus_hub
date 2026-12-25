@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 if (!isset($_SESSION["user_id"])) {
     http_response_code(401);
@@ -17,6 +20,7 @@ if (!isset($_SESSION["user_id"])) {
 
 $database = new Database();
 $conn = $database->connect();
+requireActiveUser($conn);
 
 $user_id = $_SESSION["user_id"];
 $method = $_SERVER["REQUEST_METHOD"];
@@ -108,6 +112,47 @@ try {
 
         exit;
     }
+    // PUT: Update skill proficiency
+if ($method === "PUT") {
+
+    $data = json_decode(file_get_contents("php://input"), true);
+
+    if (
+        !isset($data["student_skill_id"]) ||
+        !isset($data["proficiency"])
+    ) {
+        http_response_code(400);
+        echo json_encode([
+            "success" => false,
+            "message" => "Skill ID and proficiency are required"
+        ]);
+        exit;
+    }
+
+    if (!in_array($data["proficiency"], ["Beginner", "Intermediate", "Advanced"], true)) {
+        throw new InvalidArgumentException("Invalid proficiency level");
+    }
+
+    $stmt = $conn->prepare("
+        UPDATE Student_Skills
+        SET proficiency = ?
+        WHERE student_skill_id = ?
+        AND user_id = ?
+    ");
+
+    $stmt->execute([
+        $data["proficiency"],
+        $data["student_skill_id"],
+        $user_id
+    ]);
+
+    echo json_encode([
+        "success" => true,
+        "message" => "Proficiency updated successfully"
+    ]);
+
+    exit;
+}
 
     // DELETE: Remove own skill listing
     if ($method === "DELETE") {

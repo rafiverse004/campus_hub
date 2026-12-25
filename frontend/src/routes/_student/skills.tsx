@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/campus/ConfirmDialog";
 import { EmptyState } from "@/components/campus/EmptyState";
@@ -23,17 +23,50 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LEVELS, SKILLS } from "@/data/constants";
+import { LEVELS } from "@/data/constants";
 import type { Level, SkillSection } from "@/data/types";
+import { apiRequest } from "@/lib/api";
 import { pageHead } from "@/lib/seo";
-import { useAppStore } from "@/store/app-store";
 
 export const Route = createFileRoute("/_student/skills")({
-  head: () => pageHead("My Skills", "Manage the skills you can teach and the skills you want to learn on CampusHub."),
+  head: () =>
+    pageHead(
+      "My Skills",
+      "Manage the skills you can teach and the skills you want to learn on CampusHub.",
+    ),
   component: SkillsPage,
 });
 
-const SECTIONS: { key: SkillSection; title: string; hint: string; levelLabel: string }[] = [
+type AvailableSkill = {
+  skill_id: number;
+  skill_name: string;
+};
+
+type MySkill = {
+  student_skill_id: number;
+  skill_id: number;
+  skill: string;
+  level: Level;
+};
+
+type SkillsResponse = {
+  success: boolean;
+  available_skills: AvailableSkill[];
+  my_skills: {
+    student_skill_id: number;
+    skill_id: number;
+    skill_name: string;
+    skill_type: "Can Teach" | "Want to Learn";
+    proficiency: Level;
+  }[];
+};
+
+const SECTIONS: {
+  key: SkillSection;
+  title: string;
+  hint: string;
+  levelLabel: string;
+}[] = [
   {
     key: "teach",
     title: "Skills I Can Teach",
@@ -48,13 +81,26 @@ const SECTIONS: { key: SkillSection; title: string; hint: string; levelLabel: st
   },
 ];
 
-function AddSkillDialog({ section, title }: { section: SkillSection; title: string }) {
-  const { mySkills, addSkill } = useAppStore();
+function AddSkillDialog({
+  section,
+  title,
+  availableSkills,
+  existingSkills,
+  onAdd,
+}: {
+  section: SkillSection;
+  title: string;
+  availableSkills: AvailableSkill[];
+  existingSkills: MySkill[];
+  onAdd: (skillId: number, section: SkillSection, level: Level) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   const [skill, setSkill] = useState("");
   const [level, setLevel] = useState<Level>("Beginner");
-  const taken = new Set(mySkills[section].map((s) => s.skill));
-  const available = SKILLS.filter((s) => !taken.has(s));
+  const [saving, setSaving] = useState(false);
+
+  const taken = new Set(existingSkills.map((s) => s.skill_id));
+  const available = availableSkills.filter((s) => !taken.has(s.skill_id));
 
   return (
     <Dialog
@@ -72,11 +118,15 @@ function AddSkillDialog({ section, title }: { section: SkillSection; title: stri
           <Plus /> Add Skill
         </Button>
       </DialogTrigger>
+
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add to {title}</DialogTitle>
-          <DialogDescription>Choose a skill and your proficiency level.</DialogDescription>
+          <DialogDescription>
+            Choose a skill and your proficiency level.
+          </DialogDescription>
         </DialogHeader>
+
         <div className="space-y-4">
           <div>
             <Label htmlFor={`${section}-skill`}>Skill</Label>
@@ -86,16 +136,20 @@ function AddSkillDialog({ section, title }: { section: SkillSection; title: stri
               </SelectTrigger>
               <SelectContent>
                 {available.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
+                  <SelectItem key={s.skill_id} value={String(s.skill_id)}>
+                    {s.skill_name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
+
           <div>
             <Label htmlFor={`${section}-level`}>Proficiency</Label>
-            <Select value={level} onValueChange={(v) => setLevel(v as Level)}>
+            <Select
+              value={level}
+              onValueChange={(v) => setLevel(v as Level)}
+            >
               <SelectTrigger id={`${section}-level`} className="mt-1.5">
                 <SelectValue />
               </SelectTrigger>
@@ -109,19 +163,25 @@ function AddSkillDialog({ section, title }: { section: SkillSection; title: stri
             </Select>
           </div>
         </div>
+
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
+
           <Button
-            disabled={!skill}
-            onClick={() => {
-              addSkill(section, { skill, level });
-              toast.success(`${skill} added`);
-              setOpen(false);
+            disabled={!skill || saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await onAdd(Number(skill), section, level);
+                setOpen(false);
+              } finally {
+                setSaving(false);
+              }
             }}
           >
-            Add Skill
+            {saving ? "Adding..." : "Add Skill"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -130,24 +190,164 @@ function AddSkillDialog({ section, title }: { section: SkillSection; title: stri
 }
 
 function SkillsPage() {
-  const { mySkills, removeSkill, setSkillLevel } = useAppStore();
+  const [availableSkills, setAvailableSkills] = useState<AvailableSkill[]>([]);
+  const [mySkills, setMySkills] = useState<
+    Record<SkillSection, MySkill[]>
+  >({
+    teach: [],
+    learn: [],
+  });
+  const [loading, setLoading] = useState(true);
+
+  async function loadSkills() {
+    try {
+      const data = await apiRequest<SkillsResponse>("skills/index.php");
+
+      setAvailableSkills(data.available_skills);
+
+      setMySkills({
+        teach: data.my_skills
+          .filter((s) => s.skill_type === "Can Teach")
+          .map((s) => ({
+            student_skill_id: s.student_skill_id,
+            skill_id: s.skill_id,
+            skill: s.skill_name,
+            level: s.proficiency,
+          })),
+
+        learn: data.my_skills
+          .filter((s) => s.skill_type === "Want to Learn")
+          .map((s) => ({
+            student_skill_id: s.student_skill_id,
+            skill_id: s.skill_id,
+            skill: s.skill_name,
+            level: s.proficiency,
+          })),
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to load skills",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadSkills();
+  }, []);
+
+  async function addSkill(
+    skillId: number,
+    section: SkillSection,
+    level: Level,
+  ) {
+    try {
+      await apiRequest("skills/index.php", {
+        method: "POST",
+        body: JSON.stringify({
+          skill_id: skillId,
+          skill_type: section === "teach" ? "Can Teach" : "Want to Learn",
+          proficiency: level,
+        }),
+      });
+
+      toast.success("Skill added");
+      await loadSkills();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to add skill",
+      );
+      throw error;
+    }
+  }
+
+  async function updateLevel(
+    studentSkillId: number,
+    section: SkillSection,
+    level: Level,
+  ) {
+    try {
+      await apiRequest("skills/index.php", {
+        method: "PUT",
+        body: JSON.stringify({
+          student_skill_id: studentSkillId,
+          proficiency: level,
+        }),
+      });
+
+      setMySkills((prev) => ({
+        ...prev,
+        [section]: prev[section].map((s) =>
+          s.student_skill_id === studentSkillId
+            ? { ...s, level }
+            : s,
+        ),
+      }));
+
+      toast.success("Proficiency updated");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to update proficiency",
+      );
+      await loadSkills();
+    }
+  }
+
+  async function removeSkill(
+    studentSkillId: number,
+    skillName: string,
+  ) {
+    try {
+      await apiRequest("skills/index.php", {
+        method: "DELETE",
+        body: JSON.stringify({
+          student_skill_id: studentSkillId,
+        }),
+      });
+
+      toast.success(`${skillName} removed`);
+      await loadSkills();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to remove skill",
+      );
+    }
+  }
+
+  if (loading) {
+    return <p className="text-sm text-muted-foreground">Loading skills...</p>;
+  }
 
   return (
     <div>
       <PageHeader
         title="My Skills"
-        description="You can list the same skill in both sections. Changes last for this demo session only."
+        description="You can list the same skill in both sections."
       />
+
       <div className="grid gap-6 lg:grid-cols-2">
         {SECTIONS.map((section) => {
           const skills = mySkills[section.key];
+
           return (
             <Panel
               key={section.key}
               title={section.title}
-              action={<AddSkillDialog section={section.key} title={section.title} />}
+              action={
+                <AddSkillDialog
+                  section={section.key}
+                  title={section.title}
+                  availableSkills={availableSkills}
+                  existingSkills={skills}
+                  onAdd={addSkill}
+                />
+              }
             >
-              <p className="-mt-2 mb-4 text-sm text-muted-foreground">{section.hint}</p>
+              <p className="-mt-2 mb-4 text-sm text-muted-foreground">
+                {section.hint}
+              </p>
+
               {skills.length === 0 ? (
                 <EmptyState
                   icon={Sparkles}
@@ -155,17 +355,29 @@ function SkillsPage() {
                   description="Use Add Skill to choose from the predefined skills."
                 />
               ) : (
-                <ul className="space-y-3" data-testid={`${section.key}-list`}>
+                <ul
+                  className="space-y-3"
+                  data-testid={`${section.key}-list`}
+                >
                   {skills.map((s) => (
                     <li
-                      key={s.skill}
+                      key={s.student_skill_id}
                       className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center"
                     >
-                      <p className="min-w-0 flex-1 text-sm font-medium">{s.skill}</p>
+                      <p className="min-w-0 flex-1 text-sm font-medium">
+                        {s.skill}
+                      </p>
+
                       <div className="flex items-center gap-2">
                         <Select
                           value={s.level}
-                          onValueChange={(v) => setSkillLevel(section.key, s.skill, v as Level)}
+                          onValueChange={(v) =>
+                            updateLevel(
+                              s.student_skill_id,
+                              section.key,
+                              v as Level,
+                            )
+                          }
                         >
                           <SelectTrigger
                             className="h-8 w-36 bg-card text-xs"
@@ -173,6 +385,7 @@ function SkillsPage() {
                           >
                             <SelectValue />
                           </SelectTrigger>
+
                           <SelectContent>
                             {LEVELS.map((l) => (
                               <SelectItem key={l} value={l}>
@@ -181,6 +394,7 @@ function SkillsPage() {
                             ))}
                           </SelectContent>
                         </Select>
+
                         <ConfirmDialog
                           trigger={
                             <Button
@@ -196,10 +410,9 @@ function SkillsPage() {
                           description={`"${s.skill}" will be removed from ${section.title}.`}
                           confirmLabel="Remove skill"
                           destructive
-                          onConfirm={() => {
-                            removeSkill(section.key, s.skill);
-                            toast(`${s.skill} removed`);
-                          }}
+                          onConfirm={() =>
+                            removeSkill(s.student_skill_id, s.skill)
+                          }
                         />
                       </div>
                     </li>

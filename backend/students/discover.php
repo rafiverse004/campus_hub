@@ -1,10 +1,13 @@
 <?php
 
+require_once __DIR__ . "/../config/cors.php";
+
 session_start();
 
 header("Content-Type: application/json");
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../config/auth.php";
 
 if (!isset($_SESSION["user_id"])) {
     http_response_code(401);
@@ -19,6 +22,7 @@ try {
 
     $database = new Database();
     $conn = $database->connect();
+    requireActiveUser($conn);
 
     $current_user = $_SESSION["user_id"];
 
@@ -26,8 +30,9 @@ try {
     $search = trim($_GET["search"] ?? "");
     $department_id = $_GET["department_id"] ?? "";
     $skill_id = $_GET["skill_id"] ?? "";
-    $skill_type = $_GET["skill_type"] ?? "";
     $availability = $_GET["availability"] ?? "";
+    $semester = $_GET["semester"] ?? "";
+    $student_id = $_GET["user_id"] ?? "";
 
     $sql = "
         SELECT
@@ -50,21 +55,37 @@ try {
 
     $params = [$current_user];
 
+    // Filter by specific student
+if ($student_id !== "") {
+    $sql .= " AND u.user_id = ?";
+    $params[] = $student_id;
+}
+
+    // Search by student name
     if ($search !== "") {
         $sql .= " AND u.full_name LIKE ?";
         $params[] = "%$search%";
     }
 
+    // Filter by department
     if ($department_id !== "") {
         $sql .= " AND u.department_id = ?";
         $params[] = $department_id;
     }
 
+    // Filter by semester
+    if ($semester !== "") {
+        $sql .= " AND u.semester = ?";
+        $params[] = $semester;
+    }
+
+    // Filter by availability
     if ($availability !== "") {
         $sql .= " AND u.availability = ?";
         $params[] = $availability;
     }
 
+    // Filter by skills students can teach
     if ($skill_id !== "") {
 
         $sql .= "
@@ -73,16 +94,11 @@ try {
                 FROM Student_Skills ss
                 WHERE ss.user_id = u.user_id
                 AND ss.skill_id = ?
+                AND ss.skill_type = 'Can Teach'
+            )
         ";
 
         $params[] = $skill_id;
-
-        if ($skill_type !== "") {
-            $sql .= " AND ss.skill_type = ?";
-            $params[] = $skill_type;
-        }
-
-        $sql .= ")";
     }
 
     $sql .= " ORDER BY u.full_name";
@@ -97,7 +113,10 @@ try {
 
         $user_ids = array_column($students, "user_id");
 
-        $placeholders = implode(",", array_fill(0, count($user_ids), "?"));
+        $placeholders = implode(
+            ",",
+            array_fill(0, count($user_ids), "?")
+        );
 
         $skill_stmt = $conn->prepare("
             SELECT
@@ -119,9 +138,11 @@ try {
 
         // Attach skills to each student
         foreach ($students as &$student) {
+
             $student["skills"] = [];
 
             foreach ($all_skills as $skill) {
+
                 if ($skill["user_id"] == $student["user_id"]) {
                     $student["skills"][] = $skill;
                 }
