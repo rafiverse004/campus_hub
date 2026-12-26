@@ -1,72 +1,107 @@
 # CampusHub
 
-A website where Eastern University students find classmates by skill, connect with them and chat.
+**Discover skills. Connect with students. Grow together.**
+
+A skill-sharing platform for Eastern University students.
+
+---
+
+## About
+
+Every campus has students who are good at something, from web development to academic writing. CampusHub makes those skills visible, so students can find each other, connect and learn together.
 
 ## Features
 
-**Students**
-- Register, sign in and edit their profile
-- List skills they can teach or want to learn
-- Search for students and send connection requests
-- Chat with connections and get notifications
+- **Discover** students by skill, department or semester
+- **Share skills** you can teach and list skills you want to learn
+- **Recommendations** based on matching skills
+- **Connections** with send, accept, reject and cancel
+- **Private messaging** between connected students
+- **Notifications** for connection activity
+- **Admin panel** to manage student accounts and the skill list
 
-**Admin**
-- Deactivate or reactivate student accounts
-- Add skills, and remove skills nobody is using
+## Tech Stack
 
-## Built with
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, TanStack Start, Vite, Tailwind CSS |
+| Backend | PHP (PDO, session authentication) |
+| Database | MySQL / MariaDB |
 
-- Frontend: React, TypeScript, Tailwind CSS (TanStack Start, Vite)
-- Backend: PHP
-- Database: MySQL
+## Getting Started
 
-## What you need
+### Prerequisites
 
 - [XAMPP](https://www.apachefriends.org)
-- [Node.js](https://nodejs.org) (LTS version)
+- [Node.js](https://nodejs.org) (LTS)
 
-## Setup (Windows)
+### Installation
 
-The examples use `C:\xampp`. If XAMPP is on another drive, such as `F:`, use that letter instead.
+1. **Clone the repository** into XAMPP's `htdocs`. The folder must be named `campus_hub`.
 
-1. **Copy the project** into `C:\xampp\htdocs\campus_hub`, so that `backend`, `database` and `frontend` are directly inside it.
-2. **Start** Apache and MySQL in the XAMPP Control Panel.
-3. **Create the database.** Open http://localhost/phpmyadmin, import `database/schema.sql`, select `campushub`, then import `database/sample_data.sql`.
-4. **Start the website** in Command Prompt:
-
+   ```bash
+   cd C:\xampp\htdocs
+   git clone <your-repository-url> campus_hub
    ```
-   cd /d C:\xampp\htdocs\campus_hub\frontend
+
+2. **Start** Apache and MySQL from the XAMPP Control Panel.
+
+3. **Set up the database** at http://localhost/phpmyadmin: import `database/schema.sql`, select `campushub`, then import `database/sample_data.sql`.
+
+4. **Run the frontend**
+
+   ```bash
+   cd campus_hub/frontend
    npm install
    npm run dev
    ```
 
-   In PowerShell, leave out `/d`. You only need `npm install` the first time.
-5. **Open** http://localhost:8080 and keep the terminal window open.
+5. Open **http://localhost:8080**
 
-## Demo logins (local testing only)
+### Demo accounts
 
-| Role    | Page                        | Email             | Password    |
-|---------|-----------------------------|-------------------|-------------|
-| Student | http://localhost:8080/login | rahim@example.com | Student@123 |
-| Admin   | http://localhost:8080/admin | admin@example.com | Admin@123   |
+> ⚠️ For local testing only. Remove them before deploying.
 
-Other students: nusrat, tanvir, sadia, fahim, mim and sakib (same email ending and password).
+| Role | URL | Email | Password |
+|---|---|---|---|
+| Student | `/login` | `rahim@example.com` | `Student@123` |
+| Admin | `/admin` | `admin@example.com` | `Admin@123` |
 
-## Folders
+## API Overview
 
-```
-backend/    PHP API
-database/   SQL files
-frontend/   React website
-```
+Base URL: `http://localhost/campus_hub/backend`
 
-The database connection settings are in `backend/config/database.php` (default: user `root`, no password).
-
-## Common problems
-
-| Problem | Fix |
+| Endpoint | Purpose |
 |---|---|
-| `npm` cannot find `package.json` | You are in the wrong folder. Go to `frontend` first. |
-| "Running scripts is disabled" | Use `npm.cmd` instead of `npm`, or use Command Prompt. |
-| Cannot reach the server | Start Apache and MySQL, and check the folder is named `campus_hub`. |
-| Login fails on another address | Use `http://localhost:8080`, not an IP address or another port. |
+| `auth/register.php`, `auth/login.php`, `auth/logout.php` | Accounts and sessions |
+| `students/profile.php`, `students/discover.php` | Profiles and directory |
+| `skills/index.php` | A student's skills |
+| `connections/index.php`, `connections/requests.php` | Connections and requests |
+| `messages/index.php` | Conversations and messages |
+| `notifications/index.php` | Notifications |
+| `admin/index.php` | Admin management |
+
+## Project Structure
+
+```
+campus_hub/
+├── backend/     # PHP API
+├── database/    # Schema, sample data and queries
+├── docs/        # Screenshots
+└── frontend/    # React application
+```
+
+Database settings are in `backend/config/database.php`.
+
+## Testing
+
+```bash
+cd frontend
+npm test
+npm run build
+```
+
+## ⚠️ Limitations
+
+- Built for local use. The frontend API address and the backend's allowed origin point to `localhost`.
+- Password change, photo upload and self-deactivation are not supported yet.
